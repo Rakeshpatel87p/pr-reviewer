@@ -1,0 +1,26 @@
+{
+  "name": "pr-reviewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GitHub Actions that turn a PR into a review guide: CRAP scores for changed functions, AC evidence from Trello, and where a reviewer should spend attention.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "prettier": "3.10.1",
+    "vitest": "3.2.4"
+  }
+}

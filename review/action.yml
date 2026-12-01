@@ -1,0 +1,115 @@
+name: pr-reviewer / review guide
+description: >
+  Reads the PR's acceptance criteria from its Trello card, has Claude check each
+  one against the code and tests, and posts one review-guide comment (updated on
+  every push) telling the human reviewer where to spend attention.
+
+inputs:
+  anthropic-api-key:
+    description: Anthropic API key
+    required: true
+  github-token:
+    description: Token that can comment on the PR
+    required: false
+    default: ${{ github.token }}
+  trello-api-key:
+    description: Trello API key (optional; without it the ACs come from the PR description)
+    required: false
+    default: ""
+  trello-token:
+    description: Trello token
+    required: false
+    default: ""
+  model:
+    description: Claude model for the review
+    required: false
+    default: claude-opus-5-5
+  max-turns:
+    description: Turn limit for the review agent
+    required: false
+    default: "40"
+  claude-code-version:
+    description: Claude Code CLI version
+    required: false
+    default: 2.1.326
+  high-risk-paths:
+    description: Comma-separated globs that make a PR high risk (replaces the defaults)
+    required: false
+    default: ""
+  principles-files:
+    description: Comma-separated files/dirs with design principles (default CLAUDE.md, ARCHITECTURE.md, docs/architecture.md, docs/adr…)
+    required: false
+    default: ""
+  output-dir:
+    description: Working directory for context and results; reads crap-report.json from here if the CRAP gate ran first
+    required: false
+    default: .pr-review
+
+runs:
+  using: composite
+  steps:
+    - name: Install pr-reviewer and Claude Code
+      shell: bash
+      env:
+        CLAUDE_CODE_VERSION: ${{ inputs.claude-code-version }}
+      run: |
+        npm ci --prefix "$GITHUB_ACTION_PATH/.." --omit=dev --no-audit --no-fund --loglevel=error
+        npm install -g --no-audit --no-fund --loglevel=error "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+    - name: Gather context
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+        PR_BODY: ${{ github.event.pull_request.body }}
+        TRELLO_API_KEY: ${{ inputs.trello-api-key }}
+        TRELLO_TOKEN: ${{ inputs.trello-token }}
+        HIGH_RISK_PATHS: ${{ inputs.high-risk-paths }}
+        PRINCIPLES_FILES: ${{ inputs.principles-files }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        "$GITHUB_ACTION_PATH/../node_modules/.bin/tsx" "$GITHUB_ACTION_PATH/../src/cli/prepare-review.ts"
+
+    - name: Review with Claude
+      shell: bash
+      # A failed or timed-out review still posts the risk tier and gate results
+      continue-on-error: true
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        MODEL: ${{ inputs.model }}
+        MAX_TURNS: ${{ inputs.max-turns }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        rm -f "$OUTPUT_DIR/review.json"
+        prompt="$(sed "s#\.pr-review/#${OUTPUT_DIR}/#g" "$GITHUB_ACTION_PATH/../prompts/review.md")"
+        timeout 20m claude --print "$prompt" \
+          --model "$MODEL" \
+          --max-turns "$MAX_TURNS" \
+          --permission-mode acceptEdits \
+          --setting-sources project \
+          --allowedTools "Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git show:*)" \
+          --output-format text > "$OUTPUT_DIR/agent.log" 2>&1 || {
+            echo "::warning::Review agent exited with an error; see the log below"
+            tail -n 40 "$OUTPUT_DIR/agent.log"
+            exit 1
+          }
+
+    - name: Render review guide
+      shell: bash
+      env:
+        REPO: ${{ github.repository }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        "$GITHUB_ACTION_PATH/../node_modules/.bin/tsx" "$GITHUB_ACTION_PATH/../src/cli/render-review.ts"
+
+    - name: Post review guide
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        "$GITHUB_ACTION_PATH/../node_modules/.bin/tsx" "$GITHUB_ACTION_PATH/../src/cli/post-comment.ts"

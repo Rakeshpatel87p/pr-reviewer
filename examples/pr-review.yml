@@ -1,0 +1,53 @@
+# Copy to .github/workflows/pr-review.yml in a repo you want reviewed.
+# Needs repo secrets ANTHROPIC_API_KEY, TRELLO_API_KEY and TRELLO_TOKEN.
+name: PR review guide
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A new push cancels the review of the previous one
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0 # the diff needs the merge base
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc # or node-version: 20
+          cache: yarn # or npm
+
+      - run: yarn install --frozen-lockfile # or: npm ci
+
+      # Any test command that writes coverage/lcov.info:
+      #   vitest: npx vitest run --coverage --coverage.reporter=lcov
+      #   jest:   yarn test --coverage --coverageReporters=lcov
+      - run: yarn test --coverage --coverageReporters=lcov
+        continue-on-error: true # failing tests are CI's job; still score and review
+
+      - uses: Rakeshpatel87p/pr-reviewer/crap@v1
+        with:
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          mode: warn # switch to block once the team trusts the scores
+
+      - uses: Rakeshpatel87p/pr-reviewer/review@v1
+        if: always()
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          trello-api-key: ${{ secrets.TRELLO_API_KEY }}
+          trello-token: ${{ secrets.TRELLO_TOKEN }}

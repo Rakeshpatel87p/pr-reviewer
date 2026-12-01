@@ -1,0 +1,59 @@
+name: pr-reviewer / CRAP gate
+description: >
+  Scores the functions a PR changed with CRAP (complexity² × (1 − coverage)³ +
+  complexity) from the repo's lcov report. Warns or fails above a threshold.
+  Run it after your tests have written coverage, in a checkout with full history.
+
+inputs:
+  base-sha:
+    description: Base commit of the PR (github.event.pull_request.base.sha)
+    required: true
+  head-sha:
+    description: Head commit of the PR
+    required: false
+    default: HEAD
+  lcov-path:
+    description: Path to the lcov report your coverage command wrote
+    required: false
+    default: coverage/lcov.info
+  threshold:
+    description: CRAP score above which a function is flagged (30 is the usual line)
+    required: false
+    default: "30"
+  mode:
+    description: '"warn" annotates the PR; "block" also fails the job'
+    required: false
+    default: warn
+  exclude:
+    description: Comma-separated globs not to score (replaces the defaults, which skip tests, mocks, configs and .d.ts)
+    required: false
+    default: ""
+  output-dir:
+    description: Where crap-report.json and crap.md are written
+    required: false
+    default: .pr-review
+
+outputs:
+  report-path:
+    description: Path to crap-report.json
+    value: ${{ inputs.output-dir }}/crap-report.json
+
+runs:
+  using: composite
+  steps:
+    - name: Install pr-reviewer
+      shell: bash
+      run: npm ci --prefix "$GITHUB_ACTION_PATH/.." --omit=dev --no-audit --no-fund --loglevel=error
+
+    - name: Score changed functions
+      shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base-sha }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        LCOV_PATH: ${{ inputs.lcov-path }}
+        CRAP_THRESHOLD: ${{ inputs.threshold }}
+        CRAP_MODE: ${{ inputs.mode }}
+        CRAP_EXCLUDE: ${{ inputs.exclude }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        "$GITHUB_ACTION_PATH/../node_modules/.bin/tsx" "$GITHUB_ACTION_PATH/../src/cli/crap.ts"
