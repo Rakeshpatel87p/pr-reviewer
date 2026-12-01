@@ -1,8 +1,8 @@
 name: pr-reviewer / review guide
 description: >
-  Reads the PR's acceptance criteria from its Trello card, has Claude check each
-  one against the code and tests, and posts one review-guide comment (updated on
-  every push) telling the human reviewer where to spend attention.
+  Lays a PR out for the human reviewer: a summary, where each acceptance
+  criterion from the Trello card lives in the code and tests, the hunks to read,
+  before/after behavior and a risk tier, in one comment updated on every push.
 
 inputs:
   anthropic-api-key:
@@ -36,12 +36,8 @@ inputs:
     description: Comma-separated globs that make a PR high risk (replaces the defaults)
     required: false
     default: ""
-  principles-files:
-    description: Comma-separated files/dirs with design principles (default CLAUDE.md, ARCHITECTURE.md, docs/architecture.md, docs/adr…)
-    required: false
-    default: ""
   output-dir:
-    description: Working directory for context and results; reads crap-report.json from here if the CRAP gate ran first
+    description: Working directory for context and results
     required: false
     default: .pr-review
 
@@ -66,14 +62,13 @@ runs:
         TRELLO_API_KEY: ${{ inputs.trello-api-key }}
         TRELLO_TOKEN: ${{ inputs.trello-token }}
         HIGH_RISK_PATHS: ${{ inputs.high-risk-paths }}
-        PRINCIPLES_FILES: ${{ inputs.principles-files }}
         OUTPUT_DIR: ${{ inputs.output-dir }}
       run: |
         "$GITHUB_ACTION_PATH/../node_modules/.bin/tsx" "$GITHUB_ACTION_PATH/../src/cli/prepare-review.ts"
 
     - name: Review with Claude
       shell: bash
-      # A failed or timed-out review still posts the risk tier and gate results
+      # A failed or timed-out review still posts the risk tier
       continue-on-error: true
       env:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}

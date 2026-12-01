@@ -1,6 +1,6 @@
 /**
  * Validates the agent's review.json and renders OUTPUT_DIR/comment.md.
- * A missing or invalid review still renders: risk and gates are always shown.
+ * A missing or invalid review still renders: the risk tier is always shown.
  *
  * Env: REPO (owner/name), HEAD_SHA, OUTPUT_DIR.
  */
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { renderReviewGuide } from "../render.js";
 import { reviewSchema } from "../review-schema.js";
 import type { Review } from "../review-schema.js";
-import type { CrapReport, RiskAssessment } from "../types.js";
+import type { RiskAssessment } from "../types.js";
 import { appendStepSummary, outputDir, requireEnv, runMain } from "./shared.js";
 
 function readJson(path: string): unknown {
@@ -46,7 +46,6 @@ runMain(() => {
     tier: "high",
     reasons: ["Risk wasn't computed"],
   };
-  const crap = readJson(join(dir, "crap-report.json")) as CrapReport | null;
   const acSourcePath = join(dir, "ac-source.txt");
   const acSource = existsSync(acSourcePath)
     ? readFileSync(acSourcePath, "utf8")
@@ -56,7 +55,6 @@ runMain(() => {
     repo,
     headSha,
     risk,
-    crap,
     review,
     reviewError,
     acSource,

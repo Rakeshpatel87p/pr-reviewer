@@ -1,6 +1,5 @@
-import { renderCrapMarkdown } from "./crap.js";
 import type { Review } from "./review-schema.js";
-import type { CrapReport, RiskAssessment } from "./types.js";
+import type { RiskAssessment } from "./types.js";
 
 export const COMMENT_MARKER = "<!-- pr-reviewer:review-guide -->";
 
@@ -9,7 +8,6 @@ export interface RenderInput {
   repo: string;
   headSha: string;
   risk: RiskAssessment;
-  crap: CrapReport | null;
   /** null when the LLM step failed or produced invalid output. */
   review: Review | null;
   reviewError?: string;
@@ -27,8 +25,6 @@ const TIER_ADVICE = {
   medium: "Normal review of the **Read these** hunks; skim the rest.",
   high: "Full review. Start with **Read these**, then the risk reasons below.",
 } as const;
-
-const AC_ICON = { met: "✅", unclear: "⚠️", not_met: "❌" } as const;
 
 function link(
   input: RenderInput,
@@ -64,42 +60,18 @@ function renderAcceptanceCriteria(input: RenderInput, review: Review): string {
             `${link(input, t.file, t.line)}${t.name ? ` ${cell(t.name)}` : ""}`,
         )
         .join("<br>") || "—";
-    return `| ${AC_ICON[ac.status]} | ${cell(ac.criterion)} | ${impl} | ${tests} | ${cell(ac.note)} |`;
+    return `| ${cell(ac.criterion)} | ${impl} | ${tests} | ${cell(ac.note)} |`;
   });
-  const met = review.acceptanceCriteria.filter(
-    (a) => a.status === "met",
-  ).length;
   return [
-    `${met}/${review.acceptanceCriteria.length} met, with a test that proves it. Source: ${input.acSource}.`,
+    `Where each criterion lives in this PR. Source: ${input.acSource}.`,
     "",
-    "| | Criterion | Code | Test | Note |",
-    "|---|---|---|---|---|",
+    "| Criterion | Code | Tests | Note |",
+    "|---|---|---|---|",
     ...rows,
   ].join("\n");
 }
 
-/** What the human doesn't have to re-check, because a gate or the agent did. */
-function renderAlreadyChecked(
-  input: RenderInput,
-  review: Review | null,
-): string[] {
-  const items: string[] = [];
-  const met =
-    review?.acceptanceCriteria.filter((a) => a.status === "met") ?? [];
-  if (met.length > 0) {
-    items.push(
-      `That the ✅ criteria (${met.length}) are implemented and have a test asserting them (spot-check one link if you like)`,
-    );
-  }
-  if (input.crap && input.crap.functions.every((f) => !f.overThreshold)) {
-    items.push(
-      "Complexity versus test coverage of changed functions (CRAP gate)",
-    );
-  }
-  return items;
-}
-
-/** The sticky PR comment: where a human reviewer should spend attention. */
+/** The sticky PR comment: the change laid out for a human reviewer. */
 export function renderReviewGuide(input: RenderInput): string {
   const out: string[] = [COMMENT_MARKER, "## 🧭 Review guide", ""];
   const { review } = input;
@@ -119,7 +91,7 @@ export function renderReviewGuide(input: RenderInput): string {
     out.push(review.summary, "");
 
     out.push(
-      "### Acceptance criteria",
+      "### Where each acceptance criterion lives",
       "",
       renderAcceptanceCriteria(input, review),
       "",
@@ -141,39 +113,11 @@ export function renderReviewGuide(input: RenderInput): string {
       out.push("");
     }
 
-    if (review.designConcerns.length > 0) {
-      out.push("### Design concerns");
-      for (const d of review.designConcerns) {
-        const icon = d.severity === "major" ? "🟠" : "⚪";
-        out.push(
-          `- ${icon} ${link(input, d.file, d.line)} **${d.principle}:** ${d.concern}`,
-        );
-      }
-      out.push("");
-    }
-
-    if (review.scopeCreep.length > 0) {
-      out.push("### Beyond the card's scope");
-      for (const s of review.scopeCreep) out.push(`- ${s}`);
-      out.push("");
-    }
-
     if (review.openQuestions.length > 0) {
       out.push("### Open questions for you");
       for (const q of review.openQuestions) out.push(`- ${q}`);
       out.push("");
     }
-  }
-
-  if (input.crap) {
-    out.push("### Quality gate", "", renderCrapMarkdown(input.crap, 10), "");
-  }
-
-  const checked = renderAlreadyChecked(input, review);
-  if (checked.length > 0) {
-    out.push("### Already checked, no need to re-verify");
-    for (const c of checked) out.push(`- ${c}`);
-    out.push("");
   }
 
   if (review && review.skimThese.length > 0) {
@@ -184,7 +128,7 @@ export function renderReviewGuide(input: RenderInput): string {
   }
 
   out.push(
-    `<sub>Updated for ${input.headSha.slice(0, 7)} by pr-reviewer. ✅ = code plus a test that asserts it · ⚠️ = code but no proving test, or unclear · ❌ = not implemented.</sub>`,
+    `<sub>Updated for ${input.headSha.slice(0, 7)} by pr-reviewer. It lays out the change; it doesn't grade it.</sub>`,
   );
   return out.join("\n");
 }

@@ -3,9 +3,9 @@
  * computes the deterministic risk tier (risk.json).
  *
  * Env: BASE_SHA, HEAD_SHA, PR_TITLE, PR_BODY, OUTPUT_DIR, HIGH_RISK_PATHS,
- * PRINCIPLES_FILES, TRELLO_API_KEY + TRELLO_TOKEN (optional).
+ * TRELLO_API_KEY + TRELLO_TOKEN (optional).
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseList } from "../glob.js";
 import { DEFAULT_HIGH_RISK_PATHS, assessRisk } from "../risk.js";
@@ -14,19 +14,7 @@ import {
   fetchCard,
   findCardShortLink,
 } from "../trello.js";
-import type { CrapReport } from "../types.js";
-import { renderCrapMarkdown } from "../crap.js";
 import { changedFiles, outputDir, requireEnv, runMain } from "./shared.js";
-
-const DEFAULT_PRINCIPLES = [
-  "CLAUDE.md",
-  ".claude/CLAUDE.md",
-  "ARCHITECTURE.md",
-  "docs/architecture.md",
-  "docs/ARCHITECTURE.md",
-  "docs/adr",
-  "docs/decisions",
-];
 
 interface AcceptanceCriteriaSource {
   criteria: string[];
@@ -67,13 +55,6 @@ async function loadAcceptanceCriteria(
   };
 }
 
-function readCrapReport(dir: string): CrapReport | null {
-  const path = join(dir, "crap-report.json");
-  return existsSync(path)
-    ? (JSON.parse(readFileSync(path, "utf8")) as CrapReport)
-    : null;
-}
-
 runMain(async () => {
   const baseSha = requireEnv("BASE_SHA");
   const headSha = process.env.HEAD_SHA || "HEAD";
@@ -82,20 +63,12 @@ runMain(async () => {
   const dir = outputDir();
 
   const files = changedFiles(baseSha, headSha);
-  const crap = readCrapReport(dir);
   const highRisk = parseList(process.env.HIGH_RISK_PATHS);
   const risk = assessRisk(
     files,
-    crap,
     highRisk.length > 0 ? highRisk : DEFAULT_HIGH_RISK_PATHS,
   );
   const ac = await loadAcceptanceCriteria(prBody);
-
-  const principles = (
-    parseList(process.env.PRINCIPLES_FILES).length > 0
-      ? parseList(process.env.PRINCIPLES_FILES)
-      : DEFAULT_PRINCIPLES
-  ).filter((p) => existsSync(p));
 
   const fileTable = files
     .map(
@@ -135,18 +108,6 @@ ${fileTable}
 ## Risk (computed, not for you to change): ${risk.tier}
 
 ${risk.reasons.map((r) => `- ${r}`).join("\n")}
-
-## Quality gate results
-
-${crap ? renderCrapMarkdown(crap) : "CRAP gate did not run."}
-
-## Design principles
-
-${
-  principles.length > 0
-    ? `Read these files for this repo's rules and design principles:\n${principles.map((p) => `- ${p}`).join("\n")}`
-    : "This repo has no principles file. Judge against widely accepted principles (single responsibility, clear layering, no hidden side effects) and say so in your notes."
-}
 `;
 
   writeFileSync(join(dir, "context.md"), context);

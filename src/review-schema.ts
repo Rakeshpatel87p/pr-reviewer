@@ -5,10 +5,9 @@ const location = z.object({
   line: z.number().int().positive().nullable().optional(),
 });
 
+/** Where an acceptance criterion lives in the PR. A map, not a verdict. */
 const acceptanceCriterion = z.object({
   criterion: z.string(),
-  /** met: code and a test that asserts it. unclear: code but no proving test, or ambiguous. */
-  status: z.enum(["met", "unclear", "not_met"]),
   implementation: z.array(location).default([]),
   tests: z
     .array(location.extend({ name: z.string().nullable().optional() }))
@@ -35,16 +34,6 @@ export const reviewSchema = z.object({
   behaviorChanges: z
     .array(z.object({ before: z.string(), after: z.string() }))
     .default([]),
-  designConcerns: z
-    .array(
-      location.extend({
-        principle: z.string(),
-        concern: z.string(),
-        severity: z.enum(["major", "minor"]),
-      }),
-    )
-    .default([]),
-  scopeCreep: z.array(z.string()).default([]),
   openQuestions: z.array(z.string()).default([]),
 });
 
