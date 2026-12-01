@@ -35,46 +35,26 @@ describe("globToRegExp", () => {
 
 describe("assessRisk", () => {
   it("is low for a small change to ordinary files", () => {
-    expect(assessRisk([file("src/a.ts", 20, 5)], null).tier).toBe("low");
+    expect(assessRisk([file("src/a.ts", 20, 5)]).tier).toBe("low");
   });
 
   it("is high when a risky path is touched", () => {
-    const risk = assessRisk([file("db/migrations/002_add.sql")], null);
+    const risk = assessRisk([file("db/migrations/002_add.sql")]);
     expect(risk.tier).toBe("high");
     expect(risk.reasons[0]).toContain("db/migrations/002_add.sql");
   });
 
-  it("is high when a changed function fails the CRAP gate", () => {
-    const risk = assessRisk([file("src/a.ts")], {
-      threshold: 30,
-      filesWithoutCoverage: [],
-      functions: [
-        {
-          file: "src/a.ts",
-          name: "f",
-          startLine: 1,
-          endLine: 9,
-          complexity: 8,
-          coverage: 0,
-          crap: 72,
-          overThreshold: true,
-        },
-      ],
-    });
-    expect(risk.tier).toBe("high");
-  });
-
   it("is medium for dependency changes, without counting lockfile lines as size", () => {
-    const risk = assessRisk(
-      [file("package.json", 1, 1), file("yarn.lock", 900, 400)],
-      null,
-    );
+    const risk = assessRisk([
+      file("package.json", 1, 1),
+      file("yarn.lock", 900, 400),
+    ]);
     expect(risk.tier).toBe("medium");
     expect(risk.reasons.join(" ")).toContain("dependencies");
   });
 
   it("is high for a large diff", () => {
-    expect(assessRisk([file("src/a.ts", 300, 200)], null).tier).toBe("high");
+    expect(assessRisk([file("src/a.ts", 300, 200)]).tier).toBe("high");
   });
 });
 

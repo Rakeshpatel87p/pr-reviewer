@@ -1,5 +1,5 @@
 import { matchesAny } from "./glob.js";
-import type { ChangedFile, CrapReport, RiskAssessment } from "./types.js";
+import type { ChangedFile, RiskAssessment } from "./types.js";
 
 /** Paths where a mistake is expensive, unless the repo overrides them. */
 export const DEFAULT_HIGH_RISK_PATHS = [
@@ -45,12 +45,11 @@ const MEDIUM_PR_LINES = 150;
 
 /**
  * A deterministic risk tier, so routing never depends on the LLM.
- * High: risky paths, CRAP failures or a large diff. Medium: dependency or
+ * High: risky paths or a large diff. Medium: dependency or
  * tooling changes, or a medium diff. Otherwise low.
  */
 export function assessRisk(
   files: ChangedFile[],
-  crap: CrapReport | null,
   highRiskPaths: string[] = DEFAULT_HIGH_RISK_PATHS,
 ): RiskAssessment {
   const high: string[] = [];
@@ -60,13 +59,6 @@ export function assessRisk(
   if (risky.length > 0) {
     high.push(
       `Touches high-risk paths: ${risky.map((f) => `\`${f.path}\``).join(", ")}`,
-    );
-  }
-
-  const overCrap = crap?.functions.filter((f) => f.overThreshold) ?? [];
-  if (overCrap.length > 0) {
-    high.push(
-      `${overCrap.length} changed function(s) above the CRAP threshold`,
     );
   }
 
@@ -97,6 +89,6 @@ export function assessRisk(
   if (medium.length > 0) return { tier: "medium", reasons: medium };
   return {
     tier: "low",
-    reasons: [`${lines} lines changed, no risky paths or failed gates`],
+    reasons: [`${lines} lines changed, no risky paths`],
   };
 }
