@@ -11,7 +11,7 @@ A GitHub Action that lays a pull request out for the human reviewer. It doesn't 
 
 ## How it fits with Petunia
 
-Code-quality checks live in Petunia's GPT reviewer, which runs before the PR opens: whether each AC has a test that asserts it, CRAP scores for changed functions, design principles and scope. pr-reviewer is only for the human who reviews the PR afterwards. It shows the change; it doesn't judge it.
+Code-quality checks live in Petunia, which runs them before the PR opens. pr-reviewer is only for the human who reviews the PR afterwards. It shows the change; it doesn't judge it.
 
 It works on PRs written by people too, as long as the PR body links a Trello card or has an `## Acceptance Criteria` section.
 
